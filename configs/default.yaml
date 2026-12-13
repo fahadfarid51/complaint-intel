@@ -1,0 +1,79 @@
+# complaint-intel configuration. Every script reads this file (override with --config).
+
+data:
+  # Official CFPB narratives archive (complaints received Dec 2011 - Aug 14 2026).
+  # Source page: consumerfinance.gov -> FOIA reading room -> "CFPB Consumer Complaint Database Narratives Archive"
+  archive_base_url: https://files.consumerfinance.gov/f/documents/
+  # Start with the most recent exports (smaller, current taxonomy). Add older files for more training data.
+  archive_files:
+    - CCDB_Export_21_August_2026.zip
+    - CCDB_Export_20_July_2026.zip
+    - CCDB_Export_19_June_2026.zip
+    - CCDB_Export_18_May_2026.zip
+    - CCDB_Export_17_April_2026.zip
+    - CCDB_Export_16_March_2026.zip
+    - CCDB_Export_15_January_2026_through_February_2026.zip
+    - CCDB_Export_14_November_2025_through_December_2025.zip
+    - CCDB_Export_13_September_2025_through_October_2025.zip
+    - CCDB_Export_12_July_2025_through_August_2025.zip
+    - CCDB_Export_11_May_2025_through_June_2025.zip
+    - CCDB_Export_10_March_2025_through_April_2025.zip
+    - CCDB_Export_9_January_2025_through_February_2025.zip
+    - CCDB_Export_8_November_2024_through_December_2024.zip
+  raw_dir: data/raw
+  processed_dir: data/processed
+  min_narrative_chars: 50
+  max_narrative_chars: 4000
+  # Classes with fewer training rows than this are merged into "Other" (kept visible in rare-class metrics).
+  min_class_count: 200
+  label_field: product          # product | issue
+  # Temporal split: train before val_start, validate until test_start, test after.
+  # The test window is the newest data, so every score is an out-of-time score.
+  val_start: "2026-01-01"
+  test_start: "2026-04-01"
+  # Evaluation sample (LLM approaches cost money per call, so the benchmark uses a fixed, stratified sample).
+  benchmark_sample_size: 2000
+  seed: 42
+
+finetune:
+  model_name: microsoft/deberta-v3-small
+  max_length: 256
+  epochs: 3
+  batch_size: 32
+  lr: 3.0e-5
+  output_dir: models/classifier
+  learning_curve_sizes: [100, 1000, 10000, all]
+
+extractor:
+  teacher_model: claude-sonnet-5-5
+  student_model: Qwen/Qwen2.5-1.5B-Instruct
+  n_teacher_labels: 5000
+  gold_set_size: 300
+  output_dir: models/extractor-lora
+  lora_r: 16
+  lora_alpha: 32
+  epochs: 2
+
+llm:
+  provider: anthropic           # anthropic | dummy (offline tests)
+  model: claude-haiku-5-5
+  max_tokens: 300
+  temperature: 0.0
+  # USD per million tokens. Fill in current list prices before running the benchmark.
+  price_per_mtok_input: null
+  price_per_mtok_output: null
+  cache_dir: .cache/llm
+
+rag:
+  embedding_model: BAAI/bge-small-en-v1.5
+  index_dir: models/rag-index
+  k: 10
+  max_index_rows: 200000
+
+hybrid:
+  # Below this fine-tuned confidence, the case is escalated to RAG + LLM.
+  confidence_threshold: 0.80
+
+evaluation:
+  target_precision: 0.95        # for "coverage at precision": share of traffic auto-routed at this precision
+  results_dir: results

@@ -1,0 +1,39 @@
+# Each agent is its own service with its own Agent Card - the point of A2A is that they could be owned and
+# deployed by different teams. Set COMPLAINT_INTEL_DEMO=1 to run without trained models.
+x-agent: &agent
+  build: .
+  environment:
+    - COMPLAINT_INTEL_DEMO=${COMPLAINT_INTEL_DEMO:-0}
+    - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+  volumes:
+    - ./models:/app/models
+    - ./data/processed:/app/data/processed
+
+services:
+  intake:
+    <<: *agent
+    command: python -m complaint_intel.agents.specialists intake --port 9101 --public_url http://intake:9101
+  risk:
+    <<: *agent
+    command: python -m complaint_intel.agents.specialists risk --port 9102 --public_url http://risk:9102
+  precedent:
+    <<: *agent
+    command: python -m complaint_intel.agents.specialists precedent --port 9103 --public_url http://precedent:9103
+  response:
+    <<: *agent
+    command: python -m complaint_intel.agents.specialists response --port 9104 --public_url http://response:9104
+  orchestrator:
+    <<: *agent
+    command: python -m complaint_intel.agents.orchestrator --serve --port 9100
+    environment:
+      - COMPLAINT_INTEL_DEMO=${COMPLAINT_INTEL_DEMO:-0}
+      - INTAKE_AGENT_URL=http://intake:9101
+      - RISK_AGENT_URL=http://risk:9102
+      - PRECEDENT_AGENT_URL=http://precedent:9103
+      - RESPONSE_AGENT_URL=http://response:9104
+    ports: ["9100:9100"]
+    depends_on: [intake, risk, precedent, response]
+  mcp:
+    <<: *agent
+    command: python -m complaint_intel.mcp_server.server --http 8765
+    ports: ["8765:8765"]

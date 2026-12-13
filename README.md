@@ -1,0 +1,135 @@
+# complaint-intel
+
+**Fine-tuning vs RAG vs prompting for triaging real financial complaints, delivered as MCP tools and A2A agents.**
+
+![tests](https://github.com/fahadfarid51/complaint-intel/actions/workflows/ci.yml/badge.svg)
+![python](https://img.shields.io/badge/python-3.10%2B-blue) ![license](https://img.shields.io/badge/license-MIT-green)
+
+## Problem
+
+Banks and card issuers receive thousands of regulator-routed consumer complaints, and each must be categorised,
+prioritised and answered on a deadline. Today analysts read every one. Misrouting means missed deadlines,
+regulatory exposure and inconsistent outcomes.
+
+**Research question:** to triage these complaints, should a company **fine-tune a small model**, use **RAG with a large
+model**, or **combine them**? And at what volume of labelled data does the answer flip?
+
+## Data: real, not a toy set
+
+The [CFPB Consumer Complaint Database](https://www.consumerfinance.gov/data-research/consumer-complaints/) narratives archive:
+complaints US consumers filed about real banks, card issuers, credit bureaus and collectors, received **Dec 2011 – Aug 2026**,
+with product, issue and the company's actual response. See [`docs/DATA_CARD.md`](docs/DATA_CARD.md).
+
+The split is **temporal** (train on older months, test on the newest), so every score is out-of-time.
+
+## The experiment: one task, five approaches, same test set
+
+| # | Approach | What changes | Module |
+|---|---|---|---|
+| 0 | TF-IDF + logistic regression | baseline | `approaches/tfidf.py` |
+| 1 | Large LLM, zero-shot | nothing, prompt only | `approaches/prompting.py` |
+| 2 | Large LLM, few-shot (fixed examples) | nothing, prompt only | `approaches/prompting.py` |
+| 3 | **RAG**: LLM + 10 most similar *past labelled* complaints | knowledge in an index | `approaches/rag.py` |
+| 4 | **Fine-tuned** DeBERTa-v3-small (full fine-tune) | model weights | `training/train_classifier.py` |
+| 5 | **Hybrid**: fine-tuned decides, low-confidence cases escalate to RAG | both | `approaches/hybrid.py` |
+
+**Measured for each:** accuracy, macro-F1, **rare-class F1**, calibration (ECE), **share of traffic auto-routed at 95% precision**,
+p95 latency, **LLM cost per 1,000 complaints**, and whether it can cite precedent cases.
+Plus a **learning curve** (100 → 1k → 10k → all labels) to find where fine-tuning starts beating RAG.
+
+### Results
+
+> Not run yet. They are produced by `notebooks/train_on_colab.ipynb` on the real data and written to `results/`.
+> This table will be generated from `results/benchmark.md`, not typed by hand.
+
+## Beyond the benchmark: the end-to-end system
+
+| Component | What it does | Technique |
+|---|---|---|
+| Fact extractor | amount, incident date, requested remedy, regulations cited, urgency | **LoRA** fine-tune of Qwen2.5-1.5B, **distilled** from a teacher LLM, scored on a hand-verified gold set |
+| Outcome-risk model | P(complaint ends in monetary relief) | logistic regression + isotonic **calibration**, calibration table, score **PSI** |
+| MCP server | 5 read-only tools: `triage_complaint`, `similar_cases`, `outcome_risk`, `extract_facts`, `company_trends` | Model Context Protocol |
+| A2A agents | Intake → (Risk ‖ Precedent) → Response → **human approval** | Agent2Agent v1.0 JSON-RPC, Agent Cards |
+| Dashboard | benchmark charts + live multi-agent triage | Streamlit |
+
+```mermaid
+flowchart LR
+    U[Complaint] --> O[Orchestrator]
+    O -- A2A --> I[Intake agent<br/>fine-tuned triage + LoRA extraction]
+    I --> R[Risk agent<br/>calibrated outcome model]
+    I --> P[Precedent agent<br/>RAG over past cases]
+    R --> Q[Response agent<br/>grounded draft]
+    P --> Q
+    Q --> H[[Analyst approves]]
+    C[Claude Desktop / any MCP client] -- MCP --> T[(complaint-intel tools)]
+```
+
+MCP connects an agent to **tools and data**; A2A connects **agents to each other**. Both sit on one shared service layer.
+Details: [`docs/architecture.md`](docs/architecture.md). Every design choice and how to defend it: [`docs/decisions.md`](docs/decisions.md).
+
+## Run it
+
+**Try it offline in a minute** (synthetic fixture rows, no data, GPU or API key):
+
+```bash
+git clone https://github.com/fahadfarid51/complaint-intel && cd complaint-intel
+pip install -e ".[dev]"
+pytest -q          # data pipeline, metrics, all approaches, A2A protocol, MCP tools
+make demo          # full multi-agent workflow, in process
+```
+
+**Full pipeline on real data** (GPU: free Colab/Kaggle T4). Open `notebooks/train_on_colab.ipynb`, or:
+
+```bash
+pip install -e ".[all]"
+make data          # download CFPB archive -> temporal splits
+make train         # fine-tune DeBERTa
+make index         # RAG index (train + val only; test never indexed)
+export ANTHROPIC_API_KEY=...   # and set token prices in configs/default.yaml
+make benchmark     # the head-to-head -> results/benchmark.md
+make curve risk extractor
+```
+
+**Serve it:**
+
+```bash
+python -m complaint_intel.mcp_server.server                # MCP over stdio (add to Claude Desktop)
+docker compose up --build                                  # 4 A2A agents + orchestrator + MCP over HTTP
+curl localhost:9100/.well-known/agent-card.json            # orchestrator's Agent Card
+streamlit run src/complaint_intel/app/dashboard.py
+```
+
+Claude Desktop config (`claude_desktop_config.json`):
+
+```json
+{ "mcpServers": { "complaint-intel": {
+    "command": "python", "args": ["-m", "complaint_intel.mcp_server.server"],
+    "env": { "COMPLAINT_INTEL_DEMO": "1" } } } }
+```
+
+## Repository layout
+
+```
+configs/default.yaml          every setting in one place
+src/complaint_intel/
+  data/                       download + prepare (clean, dedupe, temporal split)
+  approaches/                 tfidf, prompting, rag, finetuned, hybrid, llm_client, build_index
+  training/                   classifier fine-tune, learning curve, distillation, LoRA extractor
+  evaluation/                 metrics, run_benchmark, eval_extractor
+  risk/                       calibrated outcome-risk model
+  agents/                     a2a_core (protocol), specialists, orchestrator
+  mcp_server/                 MCP tools
+  app/                        Streamlit dashboard
+  service.py                  shared layer used by MCP and A2A
+tests/                        25 offline tests, run in CI
+notebooks/train_on_colab.ipynb
+docs/                         architecture, decisions, data card
+```
+
+## Limitations
+
+Narratives are unverified, consent-based and not a random sample of customers; the CFPB stopped publishing new narratives in
+Aug 2026, so the text archive is fixed. Model outputs support an analyst and never contact a consumer. See `docs/decisions.md`.
+
+---
+Built by [Fahad Farid](https://fahadfarid51.github.io). MIT licence.
