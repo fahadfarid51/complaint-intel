@@ -99,7 +99,8 @@ def main():
         load_best_model_at_end=True,
         metric_for_best_model="macro_f1",
         fp16=torch.cuda.is_available(),
-        logging_steps=100,
+        logging_steps=200,
+        disable_tqdm=True,          # progress bars flood notebook output and can freeze the browser tab
         report_to="none",
         seed=cfg.data.seed,
     )

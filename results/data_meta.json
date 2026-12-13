@@ -1,0 +1,12 @@
+{
+  "label_field": "product",
+  "labels": ["Checking or savings account", "Credit card", "Credit reporting or other personal consumer reports", "Debt collection", "Debt or credit management", "Money transfer, virtual currency, or money service", "Mortgage", "Payday loan, title loan, personal loan, or advance loan", "Prepaid card", "Student loan", "Vehicle loan or lease"],
+  "n_labels": 11,
+  "rows": {"train": 1088915, "val": 38033, "test": 7312, "benchmark": 2000},
+  "date_ranges": {"train": ["2024-01-01", "2026-02-28"], "val": ["2026-03-01", "2026-04-30"], "test": ["2026-05-01", "2026-06-17"]},
+  "train_class_counts": {"Credit reporting or other personal consumer reports": 649787, "Debt collection": 132238, "Checking or savings account": 82385, "Credit card": 76196, "Money transfer, virtual currency, or money service": 52928, "Mortgage": 28305, "Vehicle loan or lease": 20749, "Student loan": 19868, "Payday loan, title loan, personal loan, or advance loan": 14107, "Prepaid card": 7937, "Debt or credit management": 4415},
+  "source": ["Mouwiya/cfpb-consumer-complaints"],
+  "split_dates": {"val_start": "2026-03-01", "test_start": "2026-05-01"},
+  "rows_with_narrative_since_2024": 2121654,
+  "rows_after_cleaning_and_dedup": 1134260
+}
