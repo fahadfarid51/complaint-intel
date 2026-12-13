@@ -68,9 +68,9 @@ llm:
   model: claude-haiku-5-5
   max_tokens: 300
   temperature: 0.0
-  # USD per million tokens. Fill in current list prices before running the benchmark.
-  price_per_mtok_input: null
-  price_per_mtok_output: null
+  # USD per million tokens, Claude Haiku 5.5 list price for prompts under 100k tokens (checked 13 Dec 2026).
+  price_per_mtok_input: 0.10
+  price_per_mtok_output: 0.50
   cache_dir: .cache/llm
 
 rag:

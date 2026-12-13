@@ -133,6 +133,7 @@ def main():
     ap.add_argument("--approaches", nargs="+", default=ALL, choices=ALL)
     ap.add_argument("--limit", type=int, default=None, help="score only the first N benchmark rows")
     ap.add_argument("--max_train", type=int, default=None, help="cap rows used to fit tfidf / build the RAG index")
+    ap.add_argument("--out", default="benchmark", help="results file stem, e.g. benchmark_pilot500")
     args = ap.parse_args()
     cfg = load_config(args.config)
 
@@ -149,7 +150,7 @@ def main():
 
     out_dir = resolve(cfg.evaluation.results_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / "benchmark.json"
+    path = out_dir / f"{args.out}.json"
     results = json.loads(path.read_text()) if path.exists() else {}
 
     cache: dict = {}
@@ -160,8 +161,8 @@ def main():
         print(json.dumps(results[name], indent=2))
         path.write_text(json.dumps(results, indent=2))   # save after each approach; LLM runs are costly
 
-    (out_dir / "benchmark.md").write_text(to_markdown(results, cfg.evaluation.target_precision) + "\n")
-    print(f"-> {path}\n-> {out_dir / 'benchmark.md'}")
+    (out_dir / f"{args.out}.md").write_text(to_markdown(results, cfg.evaluation.target_precision) + "\n")
+    print(f"-> {path}\n-> {out_dir / (args.out + '.md')}")
 
 
 if __name__ == "__main__":
