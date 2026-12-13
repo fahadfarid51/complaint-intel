@@ -34,7 +34,7 @@ The split is **temporal** (train on older months, test on the newest two), so ev
 | 1 | Large LLM, zero-shot | nothing, prompt only | `approaches/prompting.py` |
 | 2 | Large LLM, few-shot (fixed examples) | nothing, prompt only | `approaches/prompting.py` |
 | 3 | **RAG**: LLM + 10 most similar *past labelled* complaints | knowledge in an index | `approaches/rag.py` |
-| 4 | **Fine-tuned** DeBERTa-v3-small (full fine-tune) | model weights | `training/train_classifier.py` |
+| 4 | **Fine-tuned** RoBERTa-base (full fine-tune) | model weights | `training/train_classifier.py` |
 | 5 | **Hybrid**: fine-tuned decides, low-confidence cases escalate to RAG | both | `approaches/hybrid.py` |
 
 **Measured for each:** accuracy, macro-F1, **rare-class F1**, calibration (ECE), **share of traffic auto-routed at 95% precision**,
@@ -87,7 +87,7 @@ make demo          # full multi-agent workflow, in process
 ```bash
 pip install -e ".[all]"
 make data          # download CFPB archive -> temporal splits
-make train         # fine-tune DeBERTa
+make train         # fine-tune RoBERTa-base
 make index         # RAG index (train + val only; test never indexed)
 export ANTHROPIC_API_KEY=...   # and set token prices in configs/default.yaml
 make benchmark     # the head-to-head -> results/benchmark.md

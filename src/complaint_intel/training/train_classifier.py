@@ -1,4 +1,4 @@
-"""Approach 4 training: full fine-tune of a small encoder (DeBERTa-v3-small by default).
+"""Approach 4 training: full fine-tune of a small encoder (RoBERTa-base by default; any Hugging Face encoder works).
 
     python -m complaint_intel.training.train_classifier                 # all training rows
     python -m complaint_intel.training.train_classifier --n_train 1000  # learning-curve point

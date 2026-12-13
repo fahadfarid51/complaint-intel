@@ -42,9 +42,10 @@ data:
   seed: 42
 
 finetune:
-  model_name: microsoft/deberta-v3-small
+  # RoBERTa-base: fast tokenizer with no sentencepiece/protobuf dependency (DeBERTa-v3 hit a protobuf clash on Colab).
+  model_name: FacebookAI/roberta-base
   max_length: 256
-  epochs: 3
+  epochs: 2
   batch_size: 32
   lr: 3.0e-5
   output_dir: models/classifier

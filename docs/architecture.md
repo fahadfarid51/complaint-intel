@@ -9,7 +9,7 @@ flowchart LR
     end
 
     subgraph Models["Models"]
-        B --> C[Fine-tuned DeBERTa<br/>triage]
+        B --> C[Fine-tuned RoBERTa<br/>triage]
         B --> D[RAG index<br/>past complaints]
         B --> E["Calibrated risk model<br/>P(monetary relief)"]
         B --> F[Teacher LLM labels] --> G[LoRA student<br/>fact extraction]

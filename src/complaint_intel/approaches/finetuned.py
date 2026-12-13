@@ -6,7 +6,7 @@ from complaint_intel.approaches.base import Prediction
 
 
 class FineTunedClassifier:
-    name = "finetuned_deberta"
+    name = "finetuned_roberta"
 
     def __init__(self, model_dir: str, batch_size: int = 64, max_length: int = 256, device: str | None = None):
         import torch
