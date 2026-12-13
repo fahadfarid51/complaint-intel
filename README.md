@@ -20,7 +20,11 @@ The [CFPB Consumer Complaint Database](https://www.consumerfinance.gov/data-rese
 complaints US consumers filed about real banks, card issuers, credit bureaus and collectors, received **Dec 2011 – Aug 2026**,
 with product, issue and the company's actual response. See [`docs/DATA_CARD.md`](docs/DATA_CARD.md).
 
-The split is **temporal** (train on older months, test on the newest), so every score is out-of-time.
+Loaded by default from a Parquet conversion of the CFPB bulk export on the Hugging Face Hub
+(`Mouwiya/cfpb-consumer-complaints`), because the CFPB file server refuses scripted downloads from some cloud hosts.
+The CFPB's own archive zips are supported too (`data.source: archive`). Default window: complaints since Jan 2024.
+
+The split is **temporal** (train on older months, test on the newest two), so every score is out-of-time.
 
 ## The experiment: one task, five approaches, same test set
 

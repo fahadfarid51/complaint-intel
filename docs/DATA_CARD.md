@@ -3,6 +3,11 @@
 **Source:** CFPB Consumer Complaint Database, narratives archive (FOIA electronic reading room,
 consumerfinance.gov). Complaints received 1 Dec 2011 – 14 Aug 2026. Public data published by a US federal agency.
 
+**How it is loaded:** default `data.source: hf` reads a Parquet conversion of the CFPB bulk CSV export published on the
+Hugging Face Hub (`Mouwiya/cfpb-consumer-complaints`, ~16.5M rows). It is a third-party mirror of the official file, so
+`meta.json` records the source and row counts for checking against the CFPB's own figures. `data.source: archive` reads the
+official CFPB narratives archive zips instead (download them in a browser if the CFPB server returns HTTP 403 to scripts).
+
 **Unit:** one consumer complaint about a financial product or service.
 
 **Fields used:** date received, product, sub-product, issue, sub-issue, consumer narrative, company, state,

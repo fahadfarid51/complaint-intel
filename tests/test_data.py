@@ -66,3 +66,31 @@ def test_stratified_sample_keeps_every_class():
     df["label"] = df["product"]
     s = stratified_sample(df, 20, seed=0)
     assert set(s["label"]) == set(df["label"])
+
+
+def test_auto_split_dates_uses_latest_months():
+    from complaint_intel.data.prepare import auto_split_dates
+
+    dates = pd.Series(pd.date_range("2024-01-01", "2026-01-20", freq="D"))
+    val_start, test_start = auto_split_dates(dates)
+    assert (val_start, test_start) == ("2025-10-01", "2025-12-01")
+
+
+def test_read_parquet_dir_filters_and_normalises(tmp_path):
+    import pytest
+
+    pytest.importorskip("pyarrow")
+    from complaint_intel.data.prepare import read_parquet_dir
+
+    df = pd.DataFrame({
+        "date_received": pd.to_datetime(["2023-05-01", "2025-02-01", "2025-03-01"]),
+        "product": ["Credit card"] * 3, "issue": ["Fees"] * 3,
+        "consumer_complaint_narrative": ["old one " * 10, None, "kept narrative " * 10],
+        "company_response_to_consumer": ["Closed with explanation", None, None],
+        "complaint_id": ["1", "2", "3"],
+    })
+    (tmp_path / "hf").mkdir()
+    df.to_parquet(tmp_path / "hf" / "part-0.parquet")
+    out = read_parquet_dir(tmp_path / "hf", min_date="2024-01-01")
+    assert len(out) == 1 and out.iloc[0]["narrative"].startswith("kept")
+    assert out.iloc[0]["company_response"] == ""

@@ -50,7 +50,8 @@ def main():
     label2id = {l: i for i, l in enumerate(labels)}
     id2label = {i: l for l, i in label2id.items()}
 
-    train_df = subsample(load_split("train", cfg), args.n_train, cfg.data.seed)
+    n = args.n_train if args.n_train is not None else ft.get("max_train_rows")
+    train_df = subsample(load_split("train", cfg), n, cfg.data.seed)
     val_df = load_split("val", cfg)
     val_df = val_df[val_df["label"].isin(label2id)]
     print(f"train rows: {len(train_df):,}  val rows: {len(val_df):,}  labels: {len(labels)}")

@@ -1,7 +1,12 @@
-"""Download the CFPB complaint narratives archive.
+"""Download the CFPB complaint data.
 
-    python -m complaint_intel.data.download            # files listed in configs/default.yaml
-    python -m complaint_intel.data.download --all      # every archive export (several GB)
+    python -m complaint_intel.data.download            # source set in configs/default.yaml
+    python -m complaint_intel.data.download --all      # archive source: every export (several GB)
+
+Two sources of the same CFPB data:
+  hf      : a Parquet conversion of the CFPB bulk export on the Hugging Face Hub (default; works from Colab)
+  archive : the CFPB's own narratives archive zips (files.consumerfinance.gov). The CFPB server refuses
+            scripted downloads from some cloud hosts; if so, download the zips in a browser into data/raw/.
 
 Files are skipped if already present, so the command is safe to re-run.
 """
@@ -53,6 +58,16 @@ def download(url: str, dest: Path) -> None:
     print(f"saved {dest} ({dest.stat().st_size / 1e6:.1f} MB)")
 
 
+def download_hf(repo_id: str, dest: Path) -> None:
+    """Fetch a Parquet mirror of the CFPB database from the Hugging Face Hub."""
+    from huggingface_hub import snapshot_download
+
+    path = snapshot_download(repo_id=repo_id, repo_type="dataset", local_dir=str(dest),
+                             allow_patterns=["*.parquet", "**/*.parquet", "README.md"])
+    files = sorted(Path(path).rglob("*.parquet"))
+    print(f"downloaded {len(files)} parquet files ({sum(f.stat().st_size for f in files) / 1e9:.2f} GB) -> {dest}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config")
@@ -62,6 +77,9 @@ def main() -> None:
 
     raw_dir = resolve(cfg.data.raw_dir)
     raw_dir.mkdir(parents=True, exist_ok=True)
+    if cfg.data.get("source", "archive") == "hf":
+        download_hf(cfg.data.hf_dataset, raw_dir / "hf")
+        return
     files = ALL_ARCHIVE_FILES if args.all else cfg.data.archive_files
     for name in files:
         download(cfg.data.archive_base_url + name, raw_dir / name)

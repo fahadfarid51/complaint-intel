@@ -89,6 +89,51 @@ def read_archive(path: Path) -> pd.DataFrame:
     return df
 
 
+def read_parquet_dir(path: Path, min_date: str | None = None, batch_rows: int = 250_000) -> pd.DataFrame:
+    """Stream a directory of CFPB Parquet files, keeping only rows with a narrative (and after min_date).
+
+    Streams row batches so 16M+ rows never sit in memory at once.
+    """
+    import pyarrow.parquet as pq
+
+    files = sorted(Path(path).rglob("*.parquet"))
+    if not files:
+        raise FileNotFoundError(f"no parquet files under {path}")
+    min_ts = pd.Timestamp(min_date) if min_date else None
+    wanted = set(COLUMN_ALIASES)
+    frames = []
+    for f in files:
+        pf = pq.ParquetFile(f)
+        cols = [c for c in pf.schema_arrow.names if normalise_name(c) in wanted]
+        for batch in pf.iter_batches(batch_size=batch_rows, columns=cols):
+            df = normalise_columns(batch.to_pandas())
+            if "narrative" not in df:
+                raise ValueError(f"{f.name}: no narrative column; got {list(df.columns)}")
+            df = df[df["narrative"].notna() & (df["narrative"].astype(str).str.len() > 0)]
+            if min_ts is not None:
+                d = pd.to_datetime(df["date_received"], errors="coerce")
+                df = df[d >= min_ts]
+            if len(df):
+                other = [c for c in df.columns if c != "date_received"]
+                df[other] = df[other].fillna("").astype(str)
+                frames.append(df)
+        print(f"read {f.name}: kept {sum(len(x) for x in frames):,} rows so far")
+    out = pd.concat(frames, ignore_index=True)
+    missing = {"date_received", "product", "issue", "narrative"} - set(out.columns)
+    if missing:
+        raise ValueError(f"expected columns not found: {sorted(missing)}")
+    out["source_file"] = "hf"
+    return out
+
+
+def auto_split_dates(dates: pd.Series, test_months: int = 2, val_months: int = 2) -> tuple[str, str]:
+    """Test = the last `test_months` complete-ish months, val = the `val_months` before that."""
+    last = pd.Timestamp(dates.max()).to_period("M").to_timestamp()
+    test_start = last - pd.DateOffset(months=test_months - 1)
+    val_start = test_start - pd.DateOffset(months=val_months)
+    return str(val_start.date()), str(test_start.date())
+
+
 def clean(df: pd.DataFrame, min_chars: int, max_chars: int) -> pd.DataFrame:
     df = df[[c for c in KEEP if c in df.columns]].copy()
     df["narrative"] = (
@@ -171,16 +216,25 @@ def main() -> None:
 
     raw_dir, out_dir = resolve(d.raw_dir), resolve(d.processed_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    zips = sorted(raw_dir.glob("*.zip"))
-    if not zips:
-        raise SystemExit(f"No archive zips in {raw_dir}. Run `python -m complaint_intel.data.download` first.")
-
-    raw = pd.concat([read_archive(z) for z in zips], ignore_index=True)
-    print(f"raw rows: {len(raw):,}")
+    if d.get("source", "archive") == "hf":
+        raw = read_parquet_dir(raw_dir / "hf", d.get("min_date"))
+        sources = [d.hf_dataset]
+    else:
+        zips = sorted(raw_dir.glob("*.zip"))
+        if not zips:
+            raise SystemExit(f"No archive zips in {raw_dir}. Run `python -m complaint_intel.data.download` first.")
+        raw = pd.concat([read_archive(z) for z in zips], ignore_index=True)
+        sources = [z.name for z in zips]
+    print(f"raw rows with narrative: {len(raw):,}")
     df = clean(raw, d.min_narrative_chars, d.max_narrative_chars)
-    print(f"rows with usable narrative: {len(df):,}")
+    del raw
+    print(f"rows after cleaning and de-duplication: {len(df):,}")
 
-    train, val, test = temporal_split(df, d.val_start, d.test_start)
+    val_start, test_start = d.val_start, d.test_start
+    if val_start == "auto" or test_start == "auto":
+        val_start, test_start = auto_split_dates(df["date_received"])
+    print(f"temporal split: val from {val_start}, test from {test_start}")
+    train, val, test = temporal_split(df, val_start, test_start)
     labels, counts = build_labels(train, val, test, d.label_field, d.min_class_count)
     bench = stratified_sample(test, d.benchmark_sample_size, d.seed)
 
@@ -198,7 +252,8 @@ def main() -> None:
             for name, p in [("train", train), ("val", val), ("test", test)] if len(p)
         },
         "train_class_counts": {k: int(v) for k, v in counts.items()},
-        "source_files": [z.name for z in zips],
+        "source": sources,
+        "split_dates": {"val_start": val_start, "test_start": test_start},
     }
     (out_dir / "meta.json").write_text(json.dumps(meta, indent=2))
     print(f"{len(labels)} labels; metadata -> {out_dir / 'meta.json'}")

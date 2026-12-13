@@ -1,6 +1,11 @@
 # complaint-intel configuration. Every script reads this file (override with --config).
 
 data:
+  # "hf": Parquet conversion of the CFPB bulk export on the Hugging Face Hub (works from Colab).
+  # "archive": the CFPB's own narratives archive zips listed below (download in a browser if scripts get HTTP 403).
+  source: hf
+  hf_dataset: Mouwiya/cfpb-consumer-complaints
+  min_date: "2024-01-01"        # keep two years: current product taxonomy, manageable size
   # Official CFPB narratives archive (complaints received Dec 2011 - Aug 14 2026).
   # Source page: consumerfinance.gov -> FOIA reading room -> "CFPB Consumer Complaint Database Narratives Archive"
   archive_base_url: https://files.consumerfinance.gov/f/documents/
@@ -29,8 +34,9 @@ data:
   label_field: product          # product | issue
   # Temporal split: train before val_start, validate until test_start, test after.
   # The test window is the newest data, so every score is an out-of-time score.
-  val_start: "2026-01-01"
-  test_start: "2026-04-01"
+  # "auto": test = last 2 months in the data, val = the 2 months before; or give dates like "2026-01-01".
+  val_start: auto
+  test_start: auto
   # Evaluation sample (LLM approaches cost money per call, so the benchmark uses a fixed, stratified sample).
   benchmark_sample_size: 2000
   seed: 42
@@ -42,6 +48,8 @@ finetune:
   batch_size: 32
   lr: 3.0e-5
   output_dir: models/classifier
+  # Cap on training rows so a free T4 finishes in well under an hour; the learning curve shows what more data buys.
+  max_train_rows: 100000
   learning_curve_sizes: [100, 1000, 10000, all]
 
 extractor:
