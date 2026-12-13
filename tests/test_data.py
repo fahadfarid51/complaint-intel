@@ -83,7 +83,7 @@ def test_read_parquet_dir_filters_and_normalises(tmp_path):
     from complaint_intel.data.prepare import read_parquet_dir
 
     df = pd.DataFrame({
-        "date_received": pd.to_datetime(["2023-05-01", "2025-02-01", "2025-03-01"]),
+        "date_received": pd.to_datetime(["2023-05-01", "2025-02-01", "2025-03-01"]).tz_localize("UTC"),
         "product": ["Credit card"] * 3, "issue": ["Fees"] * 3,
         "consumer_complaint_narrative": ["old one " * 10, None, "kept narrative " * 10],
         "company_response_to_consumer": ["Closed with explanation", None, None],
@@ -94,3 +94,11 @@ def test_read_parquet_dir_filters_and_normalises(tmp_path):
     out = read_parquet_dir(tmp_path / "hf", min_date="2024-01-01")
     assert len(out) == 1 and out.iloc[0]["narrative"].startswith("kept")
     assert out.iloc[0]["company_response"] == ""
+
+
+def test_to_naive_dates_handles_strings_and_utc():
+    from complaint_intel.data.prepare import to_naive_dates
+
+    a = to_naive_dates(pd.Series(["2025-01-02", "bad"]))
+    b = to_naive_dates(pd.Series(pd.to_datetime(["2025-01-02"]).tz_localize("UTC")))
+    assert a.iloc[0] == b.iloc[0] == pd.Timestamp("2025-01-02") and pd.isna(a.iloc[1])

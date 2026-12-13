@@ -55,6 +55,11 @@ KEEP = [
 ]
 
 
+def to_naive_dates(s: pd.Series) -> pd.Series:
+    """Parse dates and drop any timezone (sources differ: plain strings vs UTC-aware timestamps)."""
+    return pd.to_datetime(s, errors="coerce", utc=True).dt.tz_convert(None)
+
+
 def normalise_name(col: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", col.strip().lower()).strip("_")
 
@@ -110,9 +115,9 @@ def read_parquet_dir(path: Path, min_date: str | None = None, batch_rows: int = 
             if "narrative" not in df:
                 raise ValueError(f"{f.name}: no narrative column; got {list(df.columns)}")
             df = df[df["narrative"].notna() & (df["narrative"].astype(str).str.len() > 0)]
+            df["date_received"] = to_naive_dates(df["date_received"])
             if min_ts is not None:
-                d = pd.to_datetime(df["date_received"], errors="coerce")
-                df = df[d >= min_ts]
+                df = df[df["date_received"] >= min_ts]
             if len(df):
                 other = [c for c in df.columns if c != "date_received"]
                 df[other] = df[other].fillna("").astype(str)
@@ -141,7 +146,7 @@ def clean(df: pd.DataFrame, min_chars: int, max_chars: int) -> pd.DataFrame:
     )
     df = df[df["narrative"].str.len() >= min_chars]
     df["narrative"] = df["narrative"].str.slice(0, max_chars)
-    df["date_received"] = pd.to_datetime(df["date_received"], errors="coerce")
+    df["date_received"] = to_naive_dates(df["date_received"])
     df = df.dropna(subset=["date_received"])
     for col in ("product", "issue"):
         df[col] = df[col].astype(str).str.strip()
@@ -197,7 +202,7 @@ def load_table(path_no_ext: Path) -> pd.DataFrame:
         p = path_no_ext.with_suffix(suffix)
         if p.exists():
             df = reader(p)
-            df["date_received"] = pd.to_datetime(df["date_received"])
+            df["date_received"] = to_naive_dates(df["date_received"])
             return df
     raise FileNotFoundError(f"{path_no_ext}.parquet / .csv.gz not found; run `python -m complaint_intel.data.prepare`")
 
