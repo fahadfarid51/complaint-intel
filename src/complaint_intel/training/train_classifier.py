@@ -42,7 +42,7 @@ def main():
     import torch
     from datasets import Dataset
     from transformers import (AutoModelForSequenceClassification, AutoTokenizer, DataCollatorWithPadding,
-                              EarlyStoppingCallback, Trainer, TrainingArguments, set_seed)
+                              EarlyStoppingCallback, Trainer, set_seed)
 
     set_seed(cfg.data.seed)
     meta = json.loads((resolve(cfg.data.processed_dir) / "meta.json").read_text())
@@ -85,14 +85,14 @@ def main():
         return classification_metrics(p.label_ids, preds)
 
     out_dir = resolve(args.output_dir or (ft.output_dir if args.n_train is None else f"{ft.output_dir}-n{args.n_train}"))
-    targs = TrainingArguments(
+    from complaint_intel.training.hf_compat import training_args
+
+    targs = training_args(
+        n_train_rows=len(train_ds), batch_size=ft.batch_size, epochs=ft.epochs,
         output_dir=str(out_dir / "checkpoints"),
-        num_train_epochs=ft.epochs,
-        per_device_train_batch_size=ft.batch_size,
         per_device_eval_batch_size=ft.batch_size * 2,
         learning_rate=ft.lr,
         weight_decay=0.01,
-        warmup_ratio=0.06,
         eval_strategy="epoch",
         save_strategy="epoch",
         save_total_limit=1,

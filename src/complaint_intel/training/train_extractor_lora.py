@@ -25,7 +25,9 @@ def main():
     import torch
     from datasets import Dataset
     from peft import LoraConfig, get_peft_model
-    from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainingArguments
+    from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer
+
+    from complaint_intel.training.hf_compat import training_args
 
     rows = [json.loads(l) for l in open(resolve(cfg.data.processed_dir) / "extract_train.jsonl")]
     tok = AutoTokenizer.from_pretrained(ex.student_model)
@@ -66,11 +68,11 @@ def main():
     out_dir = resolve(ex.output_dir)
     trainer = Trainer(
         model=model,
-        args=TrainingArguments(
-            output_dir=str(out_dir / "checkpoints"), num_train_epochs=ex.epochs,
-            per_device_train_batch_size=4, gradient_accumulation_steps=4, learning_rate=2e-4,
-            warmup_ratio=0.03, lr_scheduler_type="cosine", logging_steps=25, eval_strategy="epoch",
-            save_strategy="no", bf16=dtype == torch.bfloat16, fp16=dtype == torch.float16, report_to="none"),
+        args=training_args(
+            n_train_rows=len(ds["train"]), batch_size=4, epochs=ex.epochs, warmup_frac=0.03, grad_accum=4,
+            output_dir=str(out_dir / "checkpoints"), learning_rate=2e-4, lr_scheduler_type="cosine",
+            logging_steps=25, eval_strategy="epoch", save_strategy="no",
+            bf16=dtype == torch.bfloat16, fp16=dtype == torch.float16, report_to="none"),
         train_dataset=ds["train"], eval_dataset=ds["test"], data_collator=collate,
     )
     trainer.train()
