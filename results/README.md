@@ -9,6 +9,7 @@ Produced by running the pipeline on the real CFPB data on a free Colab T4 on 13 
 | `learning_curve.json` | `python -m complaint_intel.training.learning_curve` |
 | `outcome_model.json` | `python -m complaint_intel.risk.outcome_model` |
 | `extraction.json` | `python -m complaint_intel.evaluation.eval_extractor` (not run yet: needs the hand-verified gold set) |
+| `error_analysis.md` | `python -m complaint_intel.evaluation.error_analysis` (full test set) |
 | `classifier_train_report.json` | `models/classifier/train_report.json` (validation metrics) |
 
 Every number in the README comes from these files. Nothing is filled in by hand.

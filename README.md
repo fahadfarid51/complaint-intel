@@ -73,13 +73,23 @@ Data: 1,088,915 training complaints (2024-01-01 to 2026-02-28), 38,033 validatio
 
 ### What the results say so far
 
-- **Fine-tuning barely beat the baseline.** RoBERTa-base trained on 100,000 labelled complaints reached 81.25% accuracy against
-  80.6% for TF-IDF + logistic regression, with the same macro-F1 (0.681). TF-IDF was ~27x faster (p95 0.6 ms vs 16 ms),
-  better calibrated (ECE 0.032 vs 0.047) and could auto-route more traffic at 95% precision (41% vs 32%).
-  Both stall at ~81%, which suggests a ceiling set by the labels themselves (consumers choose the product category, and
-  categories such as credit card vs credit reporting overlap), not by model capacity. That is a hypothesis to test next
-  with an error analysis of the confusion matrix. (Fit sizes: TF-IDF on a 200k sample and RoBERTa on a 100k sample of the
-  same training period; RoBERTa ran 2 epochs on a free T4.)
+- **Fine-tuning barely beat the baseline, and the error analysis says why.** RoBERTa-base (100k labels) reached 81.25%
+  accuracy on the benchmark sample vs 80.6% for TF-IDF + logistic regression, with the same macro-F1 (0.681); TF-IDF was
+  ~27x faster (p95 0.6 ms vs 16 ms) and better calibrated. On the full test set (7,312 complaints, 82.0% vs 81.4%):
+  - **70% of RoBERTa's errors are also TF-IDF errors, and in 80% of those both models pick the same wrong product.**
+    Two very different models agreeing on a "wrong" answer points at the label, not the model.
+  - **The official product is the model's first or second choice 92.5% of the time.**
+  - **Errors come in symmetric pairs of overlapping products:** checking ↔ money transfer (payment apps and scams paid
+    from a bank account), credit card ↔ checking, and debt collection → credit reporting (consumers disputing a collection
+    on their credit report). Consumers pick the product category themselves, so the same story is filed both ways.
+  - Near-duplicate texts are rare (1.2% of errors), so copy-paste label noise explains little of the ceiling; the shared
+    errors point to genuinely ambiguous complaints. Details: [`results/error_analysis.md`](results/error_analysis.md).
+  (Fit sizes: TF-IDF on a 200k sample and RoBERTa on a 100k sample of the same training period; 2 epochs on a free T4.)
+- **A large prior shift between training and test.** Credit reporting was 60% of training complaints (Jan 2024 – Feb 2026)
+  but 3.5% of the test months (May – Jun 2026), so the model over-predicts it (RoBERTa precision 0.49 on that class).
+  The drop coincides with the CFPB's early-2026 changes to credit-reporting complaint intake
+  ([NCLC, 2026](https://www.nclc.org/cfpb-takes-further-steps-to-suppress-consumer-complaints/)); that link is a likely
+  explanation, not something this data proves. Either way, a production router would need prior-shift correction.
 - **Fine-tuning is data-hungry.** The learning curve goes 6% → 37% → 75% → 81% accuracy at 100 → 1k → 10k → 100k labels.
   Below roughly 10,000 labels a fine-tuned model is not usable on its own, which is where prompting and RAG are expected
   to compete. The LLM rows are the next run.
